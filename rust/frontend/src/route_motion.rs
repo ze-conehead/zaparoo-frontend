@@ -8870,6 +8870,90 @@ fn layout_grid_and_list_tables_both_follow_the_scene_in_either_browse_layout() {
     }
 }
 
+/// A browse view change re-solves the page shape for the new grid size, the
+/// cover request and the tile art box follow that shape, and the selected
+/// game (so its page) is kept through grids and lists alike. The Hub's page
+/// does not move.
+#[test]
+fn switching_the_browse_view_resolves_shape_and_cover_size_and_keeps_the_selection() {
+    assert!(slint::platform::set_platform(Box::new(ProbePlatform)).is_ok());
+    let (app, _window) = boot();
+    let (_runtime, ctx) = offline_ctx();
+    {
+        let mut shared = crate::router::lock(&ctx.shared);
+        shared.persist.active_screen = "games".into();
+        shared.persist.settings.games_browse_layout = "grid-medium".into();
+        shared.games.rows = game_rows("Game", 60);
+        shared.games.grid.set_item_count(60);
+        shared.games.grid.set_current_index_immediate(23);
+        shared.games.focus_armed = true;
+        shared.games.restore_done = true;
+    }
+    app.global::<Shell>().set_active_screen(Screen::Games);
+    let hub_columns = app.global::<Sizing>().get_hub_grid_columns();
+    let select = |token: &str| {
+        crate::router::lock(&ctx.shared)
+            .persist
+            .settings
+            .games_browse_layout = token.into();
+        crate::router::apply_browse_views(&ctx, &app);
+        crate::games::on_layout_changed(&ctx, &app);
+    };
+    let view = app.global::<crate::GamesView>();
+    let mut art_heights = Vec::new();
+    let mut tiles = Vec::new();
+    for token in ["grid-medium", "grid-small", "grid-large", "grid-medium"] {
+        select(token);
+        let scene = crate::router::output_scene(&app);
+        let inputs = scene.inputs();
+        let derived = zaparoo_app::sizing::derive(&inputs);
+        assert_eq!(
+            (view.get_columns(), view.get_rows()),
+            (derived.games_grid_columns, derived.games_grid_rows),
+            "{token}: the view page is the solved shape"
+        );
+        assert_eq!(
+            crate::sizing::games_grid_cover_source_size(scene),
+            u32::try_from(zaparoo_app::sizing::games_grid_cover_source_size(
+                &inputs,
+                inputs.screen_width,
+                inputs.screen_height
+            ))
+            .unwrap_or_default(),
+            "{token}: the cover request size comes from the same shape"
+        );
+        let shared = crate::router::lock(&ctx.shared);
+        assert_eq!(
+            shared.games.grid.page_size(),
+            (derived.games_grid_columns * derived.games_grid_rows) as usize,
+            "{token}: the paged grid follows the shape"
+        );
+        assert_eq!(shared.games.grid.current_index(), 23, "{token}: selection");
+        drop(shared);
+        art_heights.push(crate::games::grid_cover_fit(&app, GamesMode::Browse).height);
+        tiles.push(derived.games_grid_columns * derived.games_grid_rows);
+        assert_eq!(app.global::<Sizing>().get_hub_grid_columns(), hub_columns);
+    }
+    assert!(tiles[1] > tiles[0] && tiles[2] <= tiles[0], "{tiles:?}");
+    assert_eq!(tiles[3], tiles[0], "back to Medium restores the page");
+    assert!(art_heights[1] < art_heights[0], "{art_heights:?}");
+    assert_eq!(art_heights[3], art_heights[0], "{art_heights:?}");
+
+    // A list keeps the selection too, and the grid it returns to is the
+    // one it left.
+    select("list");
+    assert_eq!(
+        crate::router::lock(&ctx.shared).games.grid.current_index(),
+        23
+    );
+    select("grid-small");
+    assert_eq!(
+        crate::router::lock(&ctx.shared).games.grid.current_index(),
+        23
+    );
+    assert_eq!(app.global::<Sizing>().get_hub_grid_columns(), hub_columns);
+}
+
 /// The columns and rows every pixel of `color` spans: left, right, top
 /// and bottom, inclusive.
 fn extent(pixels: &[Rgb565Pixel], color: Rgb565Pixel) -> Option<(i32, i32, i32, i32)> {

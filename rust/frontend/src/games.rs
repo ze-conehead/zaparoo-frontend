@@ -15,6 +15,7 @@ use std::time::Duration;
 
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use tokio::runtime::Handle;
+use zaparoo_app::browse_view::BrowseView;
 use zaparoo_app::layouts::{self, Body, ThemeId, View};
 use zaparoo_app::media_list::{
     self as rules, CoverSettle, CoverSettleStep, CoverState, DetailStep, EntryType, FocusedDetail,
@@ -526,15 +527,16 @@ impl Default for GamesModel {
 
 // ---------- Shared state helpers ----------
 
+fn browse_view(shared: &Shared) -> BrowseView {
+    BrowseView::from_token(&shared.persist.settings.games_browse_layout)
+}
+
 fn list_layout(shared: &Shared) -> bool {
-    matches!(
-        shared.persist.settings.games_browse_layout.as_str(),
-        "list" | "list-only"
-    )
+    browse_view(shared).is_list()
 }
 
 fn list_only_layout(shared: &Shared) -> bool {
-    shared.persist.settings.games_browse_layout == "list-only"
+    browse_view(shared).is_text_list()
 }
 
 fn rotated(shared: &Shared) -> bool {
@@ -2599,8 +2601,15 @@ pub fn on_layout_changed(ctx: &Ctx, app: &App) {
     let fill = {
         let shared = lock(&ctx.shared);
         let visible = list_rows_visible(ctx, app, &shared);
-        list_layout(&shared)
-            && rules::list_fill_page(shared.games.rows.len(), visible, shared.games.has_more())
+        if list_layout(&shared) {
+            rules::list_fill_page(shared.games.rows.len(), visible, shared.games.has_more())
+        } else {
+            // A grid that grew (a larger page after a view or window
+            // change) may reach past what is loaded.
+            let grid = &shared.games.grid;
+            shared.games.has_more()
+                && shared.games.rows.len() < (grid.current_page() + 1) * grid.page_size()
+        }
     };
     render(ctx, app);
     schedule_detail(ctx, app, true);

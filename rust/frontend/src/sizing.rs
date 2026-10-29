@@ -11,6 +11,7 @@
 
 use crate::{App, GamesView, Layout, Motion, Shell, Sizing as SizingGlobal, SystemsView};
 use slint::ComponentHandle;
+use zaparoo_app::browse_view::BrowseView;
 use zaparoo_app::layouts::{self, Body, Profile, ThemeId, View};
 pub use zaparoo_app::sizing::GridShape;
 use zaparoo_app::sizing::{self as rules, Derived, Inputs, InterfaceProfile};
@@ -36,6 +37,10 @@ pub struct Scene {
     pub handheld: bool,
     /// The help entries on screen wrap, so a 240p help bar is two rows.
     pub help_bar_two_rows: bool,
+    /// The grid density of the Systems browse view.
+    pub systems_density: rules::GridDensity,
+    /// The grid density of the Games, Favorites and Recents browse views.
+    pub games_density: rules::GridDensity,
 }
 
 impl Scene {
@@ -51,6 +56,8 @@ impl Scene {
             swap_axes: sizing.get_swap_axes(),
             handheld: sizing.get_handheld(),
             help_bar_two_rows: sizing.get_help_bar_two_rows(),
+            systems_density: sizing.get_systems_density().into(),
+            games_density: sizing.get_games_density().into(),
         }
     }
 
@@ -67,8 +74,30 @@ impl Scene {
                 InterfaceProfile::Standard
             },
             help_bar_two_rows: self.help_bar_two_rows,
+            systems_density: self.systems_density,
+            games_density: self.games_density,
         }
     }
+}
+
+/// Point the browse surfaces at their views: the list flags the screens
+/// render by, and the grid densities the shape solver reads. Returns whether
+/// a density changed, so the caller re-solves the grid shapes only then.
+pub fn set_browse_views(app: &App, systems: BrowseView, games: BrowseView) -> bool {
+    let shell = app.global::<Shell>();
+    shell.set_systems_list_layout(systems.is_list());
+    shell.set_systems_list_only(systems.is_text_list());
+    shell.set_browse_list_layout(games.is_list());
+    shell.set_browse_list_only(games.is_text_list());
+    let sizing = app.global::<SizingGlobal>();
+    let (systems, games) = (
+        crate::GridDensity::from(systems.grid_density()),
+        crate::GridDensity::from(games.grid_density()),
+    );
+    let changed = sizing.get_systems_density() != systems || sizing.get_games_density() != games;
+    sizing.set_systems_density(systems);
+    sizing.set_games_density(games);
+    changed
 }
 
 /// Copy the help bar's wrap measurement into the `Sizing` input the scene

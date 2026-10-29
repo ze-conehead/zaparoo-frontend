@@ -574,7 +574,17 @@ fn default_orientation() -> String {
 }
 
 fn default_browse_layout() -> String {
-    "grid".into()
+    "grid-medium".into()
+}
+
+/// The browse view tokens the frontend persists (`zaparoo_app::browse_view`
+/// owns their meaning). `grid`, what every state written before the grid
+/// sizes holds, is Grid - Medium; a value that is none of these is too.
+fn normalize_browse_layout(token: &str) -> String {
+    match token.trim() {
+        t @ ("grid-small" | "grid-medium" | "grid-large" | "list" | "list-only") => t.into(),
+        _ => default_browse_layout(),
+    }
 }
 
 fn default_favorites_grouping() -> String {
@@ -650,12 +660,27 @@ fn load_from(path: &Path) -> PersistedState {
         return PersistedState::default();
     };
     match toml::from_str(&src) {
-        Ok(s) => migrate_browse_layout(s),
+        Ok(s) => migrate_browse_layout(normalize_browse_layouts(s)),
         Err(e) => {
             warn!("persist state parse error in {}: {e}", path.display());
             PersistedState::default()
         }
     }
+}
+
+/// Rewrites every stored browse view to a current token, so the legacy `grid`
+/// reads as Grid - Medium before the round 10 migration compares anything
+/// against the default.
+fn normalize_browse_layouts(mut state: PersistedState) -> PersistedState {
+    let s = &mut state.settings;
+    for layout in [
+        &mut s.browse_layout,
+        &mut s.systems_browse_layout,
+        &mut s.games_browse_layout,
+    ] {
+        *layout = normalize_browse_layout(layout);
+    }
+    state
 }
 
 /// One-time migration: an existing `state.toml` from before round 10 has
@@ -869,7 +894,7 @@ mod tests {
                 orientation: "cw".into(),
                 browse_layout: "list".into(),
                 systems_browse_layout: "list".into(),
-                games_browse_layout: "grid".into(),
+                games_browse_layout: "grid-large".into(),
                 favorites_grouping: "system".into(),
                 system_logo_style: "color".into(),
                 color_scheme: "classic-purple".into(),
@@ -996,7 +1021,7 @@ games_browse_layout = "list"
 "#;
         std::fs::write(&path, on_disk).expect("write");
         let state = load_from(&path);
-        assert_eq!(state.settings.systems_browse_layout, "grid");
+        assert_eq!(state.settings.systems_browse_layout, "grid-medium");
         assert_eq!(state.settings.games_browse_layout, "list");
     }
 
@@ -1011,8 +1036,65 @@ resolution = "1920x1080"
 "#;
         std::fs::write(&path, on_disk).expect("write");
         let state = load_from(&path);
-        assert_eq!(state.settings.systems_browse_layout, "grid");
-        assert_eq!(state.settings.games_browse_layout, "grid");
+        assert_eq!(state.settings.systems_browse_layout, "grid-medium");
+        assert_eq!(state.settings.games_browse_layout, "grid-medium");
+    }
+
+    // The sizes arrived after `grid` was the only grid value: a state that
+    // holds it must read as Grid - Medium, and the next save must write the
+    // new token so the migration is a one-time rewrite.
+    #[test]
+    fn legacy_grid_normalizes_to_grid_medium_and_is_rewritten() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("state.toml");
+        let on_disk =
+            "[settings]\nsystems_browse_layout = \"grid\"\ngames_browse_layout = \"list\"\n";
+        std::fs::write(&path, on_disk).expect("write");
+        let state = load_from(&path);
+        assert_eq!(state.settings.systems_browse_layout, "grid-medium");
+        assert_eq!(state.settings.games_browse_layout, "list");
+        save_to(&path, &state);
+        let rewritten = std::fs::read_to_string(&path).expect("read");
+        assert!(rewritten.contains("systems_browse_layout = \"grid-medium\""));
+        assert!(!rewritten.contains("= \"grid\""));
+    }
+
+    // A legacy list choice still seeds both views when the new fields hold
+    // a legacy `grid`, exactly as before the sizes existed.
+    #[test]
+    fn legacy_list_still_seeds_views_that_hold_legacy_grid() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("state.toml");
+        let on_disk = "[settings]\nbrowse_layout = \"list\"\nsystems_browse_layout = \"grid\"\ngames_browse_layout = \"grid\"\n";
+        std::fs::write(&path, on_disk).expect("write");
+        let state = load_from(&path);
+        assert_eq!(state.settings.systems_browse_layout, "list");
+        assert_eq!(state.settings.games_browse_layout, "list");
+    }
+
+    #[test]
+    fn each_grid_size_and_list_view_survives_a_load() {
+        for token in [
+            "grid-small",
+            "grid-medium",
+            "grid-large",
+            "list",
+            "list-only",
+        ] {
+            let dir = tempfile::tempdir().expect("tempdir");
+            let path = dir.path().join("state.toml");
+            let on_disk = format!("[settings]\ngames_browse_layout = \"{token}\"\n");
+            std::fs::write(&path, on_disk).expect("write");
+            assert_eq!(load_from(&path).settings.games_browse_layout, token);
+        }
+    }
+
+    #[test]
+    fn an_unknown_browse_view_falls_back_to_grid_medium() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("state.toml");
+        std::fs::write(&path, "[settings]\ngames_browse_layout = \"grid-huge\"\n").expect("write");
+        assert_eq!(load_from(&path).settings.games_browse_layout, "grid-medium");
     }
 
     #[test]
@@ -1141,7 +1223,7 @@ resolution = "1920x1080"
         assert_eq!(state.settings.resolution, "1920x1080");
         assert_eq!(state.settings.language, "");
         assert_eq!(state.settings.clock_format, "auto");
-        assert_eq!(state.settings.browse_layout, "grid");
+        assert_eq!(state.settings.browse_layout, "grid-medium");
         assert_eq!(state.settings.color_scheme, "zaparoo-dark");
         assert_eq!(state.settings.button_layout, "auto");
         assert!(state.settings.mouse_enabled);

@@ -16,6 +16,7 @@
 pub mod action_error;
 pub mod alternate_versions;
 pub mod browse_filter;
+pub mod browse_view;
 pub mod buttons;
 pub mod clock;
 pub mod covers;

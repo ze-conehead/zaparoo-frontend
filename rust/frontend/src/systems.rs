@@ -8,6 +8,7 @@
 // the `SystemsView` global.
 
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
+use zaparoo_app::browse_view::BrowseView;
 use zaparoo_app::layouts::{self, Body, ThemeId, View};
 use zaparoo_app::media_list as list_rules;
 use zaparoo_app::paged_grid::{self, Grid, Insets};
@@ -524,15 +525,16 @@ fn geometry(app: &App) -> Geometry {
     }
 }
 
+fn browse_view(shared: &Shared) -> BrowseView {
+    BrowseView::from_token(&shared.persist.settings.systems_browse_layout)
+}
+
 fn list_layout(shared: &Shared) -> bool {
-    matches!(
-        shared.persist.settings.systems_browse_layout.as_str(),
-        "list" | "list-only"
-    )
+    browse_view(shared).is_list()
 }
 
 fn list_only_layout(shared: &Shared) -> bool {
-    shared.persist.settings.systems_browse_layout == "list-only"
+    browse_view(shared).is_text_list()
 }
 
 /// The list card's geometry from the systems list profile (the TATE

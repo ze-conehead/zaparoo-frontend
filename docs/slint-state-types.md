@@ -21,6 +21,7 @@ and consumers, the snapshot binary, and the MiSTer dual-head mirror/tests.
 | Dialogs | `DialogKind`, `ErrorKind`, `DialogButton`: kinds and decisions, separate from text payloads; first-time setup ends on Start media update and progress stays in the header |
 | Input | `PressOwner`, `ScrollAction`: delayed-accept ownership, overlay pointer dispatch and Details scroll commands |
 | Display | `Orientation`, `VideoStandard`: UI selection; orientation stays typed through scene sizing and live backend updates |
+| Browse view | `GridDensity`: the Grid - Small, Medium, Large profile a browse surface is set to. `zaparoo_app::browse_view::BrowseView` owns the persisted view tokens (`grid-small`, `grid-medium`, `grid-large`, `list`, `list-only`; the legacy `grid` reads as Grid - Medium); the density reaches the shape solver through `Sizing.systems-density` and `Sizing.games-density` |
 | Log upload | `LogPhase`: uploading, done, failed |
 | Pairing | `PairPhase`: closed, starting, showing, paired, expired |
 | Online | `OnlineLinkPhase`: the link panel's progress; `OnlineListKind`, `OnlineListStatus`: which list the Online modal shows (backups or activity) and whether it is ready, loading, failed, empty or working |

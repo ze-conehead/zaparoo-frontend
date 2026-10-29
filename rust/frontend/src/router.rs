@@ -1512,6 +1512,28 @@ pub(crate) fn refresh_layout(app: &App) {
     sizing::refresh_layout(app, sizing::Scene::of(app, w, h, crt));
 }
 
+/// A browse view setting changed: point the Systems and Games surfaces at
+/// their views and, when a grid density moved, re-solve the page shapes and
+/// the layout profile so cell sizes and the cover request size follow the
+/// new shape. The callers repaint the surface; each keeps the selected item
+/// and so its page.
+pub(crate) fn apply_browse_views(ctx: &Ctx, app: &App) {
+    let (systems, games) = {
+        let shared = lock(&ctx.shared);
+        let s = &shared.persist.settings;
+        (
+            zaparoo_app::browse_view::BrowseView::from_token(&s.systems_browse_layout),
+            zaparoo_app::browse_view::BrowseView::from_token(&s.games_browse_layout),
+        )
+    };
+    let density_changed = sizing::set_browse_views(app, systems, games);
+    if density_changed {
+        sizing::apply_scene(app, output_scene(app));
+    } else {
+        refresh_layout(app);
+    }
+}
+
 /// The scene changed size (a desktop window resize, a live orientation
 /// flip): re-solve every screen's geometry. The views read grid shapes,
 /// cell sizes and block positions that Rust pushed for the previous

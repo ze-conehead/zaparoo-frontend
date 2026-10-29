@@ -225,8 +225,8 @@ export global SettingsLabels {
         if (id == "mouseEnabled") { return @tr("Lets a mouse click tiles and menu rows."); }
         if (id == "updateMediaDb") { return @tr("Rescans game folders for added or removed files. Choose systems."); }
         if (id == "runScraper") { return @tr("Adds artwork and details from the sources Core offers."); }
-        if (id == "systemsLayout") { return @tr("Shows systems as a cover grid or a list with details."); }
-        if (id == "gamesLayout") { return @tr("Sets grid or list layout for Games, Favorites, and Recents."); }
+        if (id == "systemsLayout") { return @tr("Shows systems as a small, medium or large cover grid, or a list."); }
+        if (id == "gamesLayout") { return @tr("Sets the grid size or list layout for Games, Favorites, and Recents."); }
         if (id == "mediaImageType") { return @tr("Prefers an artwork type when games have multiple images."); }
         if (id == "showHidden") { return @tr("Shows hidden items so they can be unhidden."); }
         if (id == "showOriginalFilenames") { return @tr("Shows real filenames instead of cleaned-up display titles."); }
@@ -299,9 +299,11 @@ export global SettingsLabels {
             return @tr("Horizontal");
         }
         if (id == "systemsLayout" || id == "gamesLayout") {
-            if (value == "list") { return @tr("Detailed list view"); }
+            if (value == "grid-small") { return @tr("Grid: Small"); }
+            if (value == "grid-large") { return @tr("Grid: Large"); }
+            if (value == "list") { return @tr("Detailed list"); }
             if (value == "list-only") { return @tr("Text only"); }
-            return @tr("Grid view");
+            return @tr("Grid: Medium");
         }
         if (id == "systemLogoStyle") {
             if (value == "color") { return @tr("Full color"); }

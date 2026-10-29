@@ -131,6 +131,7 @@ use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use std::sync::atomic::{AtomicU64, AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
+use zaparoo_app::browse_view::BrowseView;
 use zaparoo_core::client::{Client, ConnectionState};
 use zaparoo_core::endpoints::catalog::CatalogEndpoint;
 use zaparoo_core::persist;
@@ -334,16 +335,10 @@ fn merge_config_settings(
         s.clock_format.clone_from(v);
     }
     if let Some(v) = &c.games_browse_layout {
-        s.games_browse_layout = match v.as_str() {
-            "list" | "list-only" => v.clone(),
-            _ => "grid".to_string(),
-        };
+        s.games_browse_layout = BrowseView::from_token(v).token().to_string();
     }
     if let Some(v) = &c.systems_browse_layout {
-        s.systems_browse_layout = match v.as_str() {
-            "list" | "list-only" => v.clone(),
-            _ => "grid".to_string(),
-        };
+        s.systems_browse_layout = BrowseView::from_token(v).token().to_string();
     }
     if let Some(v) = &c.system_logo_style {
         s.system_logo_style.clone_from(v);
@@ -517,18 +512,11 @@ fn seed_display_globals(
     let rotated = orientation != Orientation::Horizontal;
     app.global::<Sizing>().set_swap_axes(rotated);
     app.global::<Shell>().set_orientation(orientation);
-    app.global::<Shell>().set_browse_list_layout(matches!(
-        persisted.settings.games_browse_layout.as_str(),
-        "list" | "list-only"
-    ));
-    app.global::<Shell>()
-        .set_browse_list_only(persisted.settings.games_browse_layout == "list-only");
-    app.global::<Shell>().set_systems_list_layout(matches!(
-        persisted.settings.systems_browse_layout.as_str(),
-        "list" | "list-only"
-    ));
-    app.global::<Shell>()
-        .set_systems_list_only(persisted.settings.systems_browse_layout == "list-only");
+    sizing::set_browse_views(
+        app,
+        BrowseView::from_token(&persisted.settings.systems_browse_layout),
+        BrowseView::from_token(&persisted.settings.games_browse_layout),
+    );
     apply_interface_profile(app, &persisted.settings.interface_profile);
     let embedded = cfg!(feature = "mister");
     let motion = app.global::<Motion>();

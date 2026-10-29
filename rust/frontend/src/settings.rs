@@ -10,6 +10,7 @@
 use std::sync::Arc;
 
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
+use zaparoo_app::browse_view::BrowseView;
 use zaparoo_app::layouts::{self, ThemeId, View};
 use zaparoo_app::paged_grid::{self, Insets};
 use zaparoo_app::settings::{self as rules, Control, Row};
@@ -851,8 +852,12 @@ pub fn picker_selected(ctx: &Ctx, app: &App, id: &str, value: &str) {
             "orientation" => s.orientation = value.to_string(),
             "interfaceProfile" => s.interface_profile = value.to_string(),
             "screensaverTimeout" => s.screensaver_timeout = value.to_string(),
-            "systemsLayout" => s.systems_browse_layout = value.to_string(),
-            "gamesLayout" => s.games_browse_layout = value.to_string(),
+            "systemsLayout" => {
+                s.systems_browse_layout = BrowseView::from_token(value).token().to_string();
+            }
+            "gamesLayout" => {
+                s.games_browse_layout = BrowseView::from_token(value).token().to_string();
+            }
             "systemLogoStyle" => s.system_logo_style = value.to_string(),
             "colorScheme" => s.color_scheme = value.to_string(),
             "colorIntensity" => s.color_intensity = value.to_string(),
@@ -921,19 +926,11 @@ fn apply(ctx: &Ctx, app: &App, id: &str, value: &str) {
         }
         "screensaverTimeout" => crate::router::reset_idle(ctx, app),
         "systemsLayout" => {
-            app.global::<crate::Shell>()
-                .set_systems_list_layout(value == "list" || value == "list-only");
-            app.global::<crate::Shell>()
-                .set_systems_list_only(value == "list-only");
-            crate::router::refresh_layout(app);
+            crate::router::apply_browse_views(ctx, app);
             crate::systems::render(ctx, app);
         }
         "gamesLayout" => {
-            app.global::<crate::Shell>()
-                .set_browse_list_layout(value == "list" || value == "list-only");
-            app.global::<crate::Shell>()
-                .set_browse_list_only(value == "list-only");
-            crate::router::refresh_layout(app);
+            crate::router::apply_browse_views(ctx, app);
             crate::games::on_layout_changed(ctx, app);
         }
         _ => {}

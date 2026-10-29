@@ -45,6 +45,26 @@ tokens!(ErrorKind {
     Pairing => "pairing", Online => "online", Backup => "backup", ConfigFile => "config_file",
 });
 
+impl From<zaparoo_app::sizing::GridDensity> for crate::GridDensity {
+    fn from(density: zaparoo_app::sizing::GridDensity) -> Self {
+        match density {
+            zaparoo_app::sizing::GridDensity::Small => Self::Small,
+            zaparoo_app::sizing::GridDensity::Medium => Self::Medium,
+            zaparoo_app::sizing::GridDensity::Large => Self::Large,
+        }
+    }
+}
+
+impl From<crate::GridDensity> for zaparoo_app::sizing::GridDensity {
+    fn from(density: crate::GridDensity) -> Self {
+        match density {
+            crate::GridDensity::Small => Self::Small,
+            crate::GridDensity::Medium => Self::Medium,
+            crate::GridDensity::Large => Self::Large,
+        }
+    }
+}
+
 impl From<zaparoo_app::hub::Reason> for crate::DisabledReason {
     fn from(value: zaparoo_app::hub::Reason) -> Self {
         match value {

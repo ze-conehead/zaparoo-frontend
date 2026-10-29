@@ -165,6 +165,11 @@ pub struct Inputs {
     /// width against the bar's safe width, never from the bar's height, so
     /// the answer cannot depend on what it changes. Larger tiers ignore it.
     pub help_bar_two_rows: bool,
+    /// The grid density the Systems browse view is set to.
+    pub systems_density: GridDensity,
+    /// The grid density the Games, Favorites and Recents browse views are
+    /// set to.
+    pub games_density: GridDensity,
 }
 
 impl Default for Inputs {
@@ -179,11 +184,21 @@ impl Default for Inputs {
             swap_percentage_axes: false,
             interface_profile: InterfaceProfile::Standard,
             help_bar_two_rows: false,
+            systems_density: GridDensity::Medium,
+            games_density: GridDensity::Medium,
         }
     }
 }
 
 impl Inputs {
+    /// The grid density set for a browse surface.
+    pub fn density(&self, kind: GridKind) -> GridDensity {
+        match kind {
+            GridKind::Systems => self.systems_density,
+            GridKind::Games => self.games_density,
+        }
+    }
+
     /// Percentage of the height axis, in whole pixels.
     pub fn pct_h(&self, percent: f64) -> i32 {
         let axis = if self.swap_percentage_axes {
@@ -283,6 +298,18 @@ impl Inputs {
     }
 }
 
+/// How many cells a browse grid packs into a page. Each step is a distinct
+/// browse view profile (Grid - Small, Medium, Large), never an arbitrary tile
+/// size: the profile picks the page shape and the shape solver turns it into
+/// integer-pixel cells. `Medium` is the established presentation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum GridDensity {
+    Small,
+    #[default]
+    Medium,
+    Large,
+}
+
 /// A page's cell count.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct GridShape {
@@ -318,6 +345,33 @@ struct GridConfig {
     min_rows: i32,
     max_rows: i32,
     target_aspect: f64,
+}
+
+impl GridConfig {
+    /// The density profile's constraints on the shared bounds: Small admits
+    /// smaller cells and a fuller page, Large demands bigger cells and a
+    /// sparser one. Medium is the bounds as declared.
+    fn for_density(mut self, density: GridDensity) -> Self {
+        match density {
+            GridDensity::Medium => {}
+            GridDensity::Small => {
+                self.min_cell_width *= 0.75;
+                self.min_cell_height *= 0.75;
+                self.preferred_page_size = (self.preferred_page_size * 2.0).round();
+                self.max_columns += 2;
+                self.max_rows += 1;
+            }
+            GridDensity::Large => {
+                self.min_cell_width *= 1.35;
+                self.min_cell_height *= 1.35;
+                self.preferred_page_size = (self.preferred_page_size * 0.6).round();
+                // Aspect fit alone would keep a wide viewport at the
+                // Medium column count, so Large gives one column up.
+                self.max_columns = (self.max_columns - 1).max(self.min_columns);
+            }
+        }
+        self
+    }
 }
 
 fn systems_grid_config(inputs: &Inputs) -> GridConfig {
@@ -437,28 +491,43 @@ fn common_digital_scene(inputs: &Inputs) -> Option<Tier> {
     }
 }
 
-/// Hand-declared page geometry for CRT and for the common framebuffer sizes.
-/// `None` means "no declared shape, run the adaptive scorer".
+/// Hand-declared page geometry for CRT and for the common framebuffer sizes,
+/// by density. `None` means "no declared shape, run the adaptive scorer".
+///
+/// Medium is the established table. Small adds columns, and rows where the
+/// page is tall enough to keep a readable cell; Large drops columns (and
+/// Systems rows) down to the 2x2 floor. Games never go below two rows, so
+/// Large Games widens its cells rather than raising them.
 pub fn declared_grid_shape(inputs: &Inputs, kind: GridKind) -> Option<GridShape> {
     let swap = inputs.swap_percentage_axes;
+    let density = inputs.density(kind);
 
     if inputs.crt_native_path {
-        return Some(match kind {
-            GridKind::Systems => GridShape::new(3, 3).oriented(swap),
-            GridKind::Games => GridShape::new(3, 2).oriented(swap),
-        });
+        let (columns, rows) = match (kind, density) {
+            (_, GridDensity::Small) => (4, 3),
+            (GridKind::Systems, GridDensity::Medium) => (3, 3),
+            (GridKind::Games, GridDensity::Medium) => (3, 2),
+            (_, GridDensity::Large) => (2, 2),
+        };
+        return Some(GridShape::new(columns, rows).oriented(swap));
     }
 
     let common = common_digital_scene(inputs)?;
-    let shape = match (kind, common) {
-        (GridKind::Systems, Tier::T240) => GridShape::new(2, 2),
-        (GridKind::Systems, Tier::T480) => GridShape::new(3, 3),
-        (GridKind::Systems, _) => GridShape::new(4, 3),
-        (GridKind::Games, Tier::T240) => GridShape::new(3, 2),
-        (GridKind::Games, Tier::T480) => GridShape::new(4, 2),
-        (GridKind::Games, _) => GridShape::new(5, 2),
+    // Columns by rows at 240p, 480p, and every larger common size.
+    let [t240, t480, larger] = match (kind, density) {
+        (GridKind::Systems, GridDensity::Small) => [(3, 2), (4, 3), (5, 4)],
+        (GridKind::Systems, GridDensity::Medium) => [(2, 2), (3, 3), (4, 3)],
+        (GridKind::Systems, GridDensity::Large) => [(2, 2), (2, 2), (3, 2)],
+        (GridKind::Games, GridDensity::Small) => [(4, 2), (5, 3), (7, 3)],
+        (GridKind::Games, GridDensity::Medium) => [(3, 2), (4, 2), (5, 2)],
+        (GridKind::Games, GridDensity::Large) => [(2, 2), (3, 2), (3, 2)],
     };
-    Some(shape.oriented(swap))
+    let (columns, rows) = match common {
+        Tier::T240 => t240,
+        Tier::T480 => t480,
+        _ => larger,
+    };
+    Some(GridShape::new(columns, rows).oriented(swap))
 }
 
 /// Games page shape for a viewport. Comes from the logical viewport rather
@@ -466,22 +535,38 @@ pub fn declared_grid_shape(inputs: &Inputs, kind: GridKind) -> Option<GridShape>
 /// tiles fit without stretching the cards into a different shape.
 pub fn games_grid_shape(inputs: &Inputs, viewport_width: f64, viewport_height: f64) -> GridShape {
     declared_grid_shape(inputs, GridKind::Games).unwrap_or_else(|| {
-        select_grid_shape(viewport_width, viewport_height, &games_grid_config(inputs))
+        select_grid_shape(
+            viewport_width,
+            viewport_height,
+            &games_grid_config(inputs).for_density(inputs.games_density),
+        )
     })
 }
 
 /// Systems page shape for a viewport. System logos need more vertical capacity
-/// than the compact 240p landscape grid provides, so both rotated layouts use
-/// a fixed 2x3 page.
+/// than the compact 240p landscape grid provides, so the Medium rotated
+/// layouts use a fixed 2x3 page. Rotated Large is the 2x2 floor, and rotated
+/// Small follows its declared table, transposed.
 pub fn systems_grid_shape(inputs: &Inputs, viewport_width: f64, viewport_height: f64) -> GridShape {
+    let declared = declared_grid_shape(inputs, GridKind::Systems);
     if inputs.swap_percentage_axes {
-        return GridShape::new(2, 3);
+        match inputs.systems_density {
+            GridDensity::Medium => return GridShape::new(2, 3),
+            GridDensity::Large => return GridShape::new(2, 2),
+            // A transposed landscape page can come out no denser than the
+            // Medium 2x3; Small is always denser than Medium.
+            GridDensity::Small => {
+                if declared.is_none_or(|shape| shape.columns * shape.rows <= 6) {
+                    return GridShape::new(2, 4);
+                }
+            }
+        }
     }
-    declared_grid_shape(inputs, GridKind::Systems).unwrap_or_else(|| {
+    declared.unwrap_or_else(|| {
         select_grid_shape(
             viewport_width,
             viewport_height,
-            &systems_grid_config(inputs),
+            &systems_grid_config(inputs).for_density(inputs.systems_density),
         )
     })
 }

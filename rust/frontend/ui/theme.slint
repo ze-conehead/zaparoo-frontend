@@ -9,6 +9,8 @@
 // All geometry snaps to integer pixels; fractional geometry is a bug
 // at every resolution.
 
+import { GridDensity } from "state_types.slint";
+
 export global Theme {
     pure callback preview-color(string, int) -> color;
     in-out property <bool> crt: false;
@@ -164,6 +166,11 @@ export global Sizing {
     // two-row height. Rust copies it from the bar's own measurement and
     // re-solves the table below; nothing else writes it.
     in-out property <bool> help-bar-two-rows: false;
+    // How many cells the Systems grid, and the Games, Favorites and
+    // Recents grids, pack into a page (Grid - Small, Medium, Large). Rust
+    // pushes them from the browse views; the shape solver reads them.
+    in-out property <GridDensity> systems-density: GridDensity.medium;
+    in-out property <GridDensity> games-density: GridDensity.medium;
 
     public pure function pct-h(p: float) -> length {
         return p / 100 * (self.swap-axes ? self.screen-width : self.screen-height);

@@ -46,8 +46,8 @@ mod generated {
 }
 use generated::{
     ActionStatus, AppCue, ControlKind, DialogButton, DialogKind, DisabledReason, ErrorKind,
-    GamesMode, LogPhase, OnlineLinkPhase, Orientation, PairPhase, RowKind, ScopeKind, Screen,
-    SettingsPage, SetupKind, SetupPicker, StatusKind, SystemsMode, VideoStandard,
+    GamesMode, GridDensity, LogPhase, OnlineLinkPhase, Orientation, PairPhase, RowKind, ScopeKind,
+    Screen, SettingsPage, SetupKind, SetupPicker, StatusKind, SystemsMode, VideoStandard,
 };
 use generated::{App, Brand, GlyphSource, GridCell, LetterBucket, MenuEntry, Sizing, Theme};
 #[allow(
@@ -1829,7 +1829,7 @@ fn fixture_settings(app: &App, scene_w: f64, scene_h: f64, crt: bool, screen: &s
                         }
                         Control::Picker | Control::Info => {
                             out.value = match id {
-                                "systemsLayout" => "grid",
+                                "systemsLayout" => "grid-medium",
                                 "gamesLayout" => "list",
                                 "onlineStatus" if unlinked => "unlinked",
                                 "onlineStatus" => "linked",
